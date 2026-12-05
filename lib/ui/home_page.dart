@@ -1,6 +1,7 @@
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/era.dart';
 import '../main.dart';
 import '../models/entry.dart';
 import 'countries_page.dart';
@@ -20,6 +21,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   String? _kind;
   String? _country;
+  Era? _era;
+  SortOrder _sort = SortOrder.added;
   final _query = TextEditingController();
 
   @override
@@ -78,15 +81,19 @@ class _HomePageState extends State<HomePage> {
       listenable: store,
       builder: (context, _) {
         final all = store.entries;
-        final shown = store
-            .search(_query.text)
-            .where((e) => _kind == null || e.kind == _kind)
-            .where(
-              (e) =>
-                  _country == null ||
-                  e.country.trim().toLowerCase() == _country!.toLowerCase(),
-            )
-            .toList();
+        final shown = sortEntries(
+          store
+              .search(_query.text)
+              .where((e) => _kind == null || e.kind == _kind)
+              .where(
+                (e) =>
+                    _country == null ||
+                    e.country.trim().toLowerCase() == _country!.toLowerCase(),
+              )
+              .where((e) => _era == null || eraOf(e) == _era),
+          _sort,
+        );
+        final groups = groupEntries(shown, _sort);
         return Scaffold(
           body: CustomScrollView(
             slivers: [
@@ -121,26 +128,67 @@ class _HomePageState extends State<HomePage> {
               if (all.isNotEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Wrap(
-                      spacing: 8,
+                    padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (final (label, kind) in [
-                          ('All', null),
-                          ('Coins', 'coin'),
-                          ('Banknotes', 'banknote'),
-                        ])
-                          ChoiceChip(
-                            label: Text(label),
-                            selected: _kind == kind,
-                            onSelected: (_) => setState(() => _kind = kind),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final (label, kind) in [
+                                ('All', null),
+                                ('Coins', 'coin'),
+                                ('Banknotes', 'banknote'),
+                              ])
+                                ChoiceChip(
+                                  label: Text(label),
+                                  selected: _kind == kind,
+                                  onSelected: (_) =>
+                                      setState(() => _kind = kind),
+                                ),
+                              if (_country != null)
+                                InputChip(
+                                  label: Text(_country!),
+                                  avatar: const Icon(
+                                    Icons.place_outlined,
+                                    size: 18,
+                                  ),
+                                  onDeleted: () =>
+                                      setState(() => _country = null),
+                                ),
+                              if (_era != null)
+                                InputChip(
+                                  label: Text(_era!.label),
+                                  avatar: const Icon(
+                                    Icons.history_edu,
+                                    size: 18,
+                                  ),
+                                  onDeleted: () => setState(() => _era = null),
+                                )
+                              else
+                                _EraMenu(
+                                  counts: store.eraCounts(),
+                                  onPicked: (era) => setState(() => _era = era),
+                                ),
+                            ],
                           ),
-                        if (_country != null)
-                          InputChip(
-                            label: Text(_country!),
-                            avatar: const Icon(Icons.place_outlined, size: 18),
-                            onDeleted: () => setState(() => _country = null),
-                          ),
+                        ),
+                        PopupMenuButton<SortOrder>(
+                          tooltip: 'Sort',
+                          icon: const Icon(Icons.sort),
+                          initialValue: _sort,
+                          onSelected: (o) => setState(() => _sort = o),
+                          itemBuilder: (_) => [
+                            for (final o in SortOrder.values)
+                              CheckedPopupMenuItem(
+                                value: o,
+                                checked: o == _sort,
+                                child: Text(o.label),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -160,21 +208,33 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-                  sliver: SliverGrid.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 220,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 0.78,
-                        ),
-                    itemCount: shown.length,
-                    itemBuilder: (context, i) => _PieceCard(entry: shown[i]),
+              else ...[
+                for (final (heading, pieces) in groups) ...[
+                  if (heading.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: _GroupHeading(
+                        heading: heading,
+                        count: pieces.length,
+                      ),
+                    ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    sliver: SliverGrid.builder(
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 220,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.78,
+                          ),
+                      itemCount: pieces.length,
+                      itemBuilder: (context, i) => _PieceCard(entry: pieces[i]),
+                    ),
                   ),
-                ),
+                ],
+                // Room for the scan button.
+                const SliverToBoxAdapter(child: SizedBox(height: 112)),
+              ],
             ],
           ),
           floatingActionButton: FloatingActionButton.extended(
@@ -190,6 +250,68 @@ class _HomePageState extends State<HomePage> {
   void _openSettings() =>
       Navigator.of(context)
           .push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+}
+
+/// A chip that opens the list of eras in the collection, with counts.
+class _EraMenu extends StatelessWidget {
+  const _EraMenu({required this.counts, required this.onPicked});
+
+  final List<MapEntry<Era, int>> counts;
+  final ValueChanged<Era> onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuAnchor(
+      builder: (context, menu, _) => ActionChip(
+        avatar: const Icon(Icons.history_edu, size: 18),
+        label: const Text('Era'),
+        tooltip: 'Filter by era',
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
+      menuChildren: [
+        for (final c in counts)
+          MenuItemButton(
+            onPressed: () => onPicked(c.key),
+            trailingIcon: Text('${c.value}'),
+            child: Text(
+              c.key.hint.isEmpty
+                  ? c.key.label
+                  : '${c.key.label} (${c.key.hint})',
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _GroupHeading extends StatelessWidget {
+  const _GroupHeading({required this.heading, required this.count});
+
+  final String heading;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: Row(
+        children: [
+          Text(
+            heading,
+            style: text.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: felt,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text('$count', style: text.bodyMedium?.copyWith(color: muted)),
+          const SizedBox(width: 12),
+          const Expanded(child: Divider(color: line)),
+        ],
+      ),
+    );
+  }
 }
 
 class _Header extends StatelessWidget {

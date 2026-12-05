@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/era.dart';
 import '../main.dart';
 import 'editor_page.dart';
+import 'numista_panel.dart';
 import 'pieces.dart';
 import 'theme.dart';
 
@@ -25,6 +27,7 @@ class EntryPage extends StatelessWidget {
           ('Year or era', e.year),
           ('Material', e.material),
         ].where((f) => f.$2.isNotEmpty);
+        final era = eraOf(e);
         return Scaffold(
           appBar: AppBar(
             actions: [
@@ -96,6 +99,7 @@ class EntryPage extends StatelessWidget {
                       Chip(
                         label: Text(e.kind == 'banknote' ? 'Banknote' : 'Coin'),
                       ),
+                      if (era != Era.unknown) Chip(label: Text(era.label)),
                       if (e.confidence.isNotEmpty)
                         Chip(
                           label: Text(
@@ -128,6 +132,10 @@ class EntryPage extends StatelessWidget {
                       e.description,
                       style: text.bodyLarge?.copyWith(height: 1.5),
                     ),
+                  ],
+                  if (e.numista != null) ...[
+                    const SizedBox(height: 20),
+                    NumistaCard(details: e.numista!),
                   ],
                   const SizedBox(height: 20),
                   Container(

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:collector/data/era.dart';
 import 'package:collector/data/store.dart';
 import 'package:collector/data/world.dart';
 import 'package:collector/main.dart';
@@ -35,14 +36,14 @@ void main() {
 
     final to = CollectionStore(MemoryStorage());
     await to.save(_entry('a', 'Egypt'));
-    final added = await to.importJson(from.exportJson());
+    final added = await to.importJson(from.exportBackup());
 
     expect(added, 1, reason: 'a is already there');
     expect(to.entries.map((e) => e.id).toSet(), {'a', 'b'});
-    expect(await to.importJson(from.exportJson()), 0);
+    expect(await to.importJson(from.exportBackup()), 0);
 
     final fresh = CollectionStore(MemoryStorage());
-    await fresh.importJson(from.exportJson());
+    await fresh.importJson(from.exportBackup());
     expect(fresh.photo('a'), isNotNull);
     expect(img.decodeJpg(fresh.photo('a')!)!.width, 320);
   });
@@ -122,5 +123,41 @@ void main() {
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
     expect(find.text('1 a · Egypt'), findsOneWidget);
+  });
+
+  testWidgets('pieces can be sorted by age under era headings and filtered', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = CollectionStore(MemoryStorage());
+    await store.save(_entry('a', 'Egypt', year: '2019'));
+    await store.save(_entry('b', 'Spain', year: '1953'));
+    await store.save(_entry('c', 'Italy', year: '1880'));
+    await tester.pumpWidget(CollectorApp(store: store));
+
+    await tester.tap(find.byTooltip('Sort'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(CheckedPopupMenuItem<SortOrder>, 'Oldest first'),
+    );
+    await tester.pumpAndSettle();
+    final headings = ['1800s', '1950 to 1999', '2000 onward'];
+    final ys = [for (final h in headings) tester.getTopLeft(find.text(h)).dy];
+    expect(ys, orderedEquals([...ys]..sort()), reason: 'oldest era first');
+
+    await tester.tap(find.text('Era'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MenuItemButton),
+        matching: find.text('1800s'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 c · Italy'), findsOneWidget);
+    expect(find.text('1 a · Egypt'), findsNothing);
+    expect(find.text('1 b · Spain'), findsNothing);
   });
 }

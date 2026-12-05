@@ -6,6 +6,22 @@ import 'package:path_provider/path_provider.dart';
 import 'package:image/image.dart' as img;
 
 import '../models/entry.dart';
+import 'era.dart';
+
+/// Optional fields the owner can show in the public gallery. The country,
+/// denomination and kind are always shown; notes, keys and Claude's
+/// confidence never are.
+enum PublicField {
+  photo('Photo'),
+  year('Year and era'),
+  currency('Currency'),
+  material('Material'),
+  description('What it shows'),
+  numista('Numista link');
+
+  const PublicField(this.label);
+  final String label;
+}
 
 /// Where entries, photos and settings live. Hive on the device (IndexedDB on
 /// the web); an in-memory version for tests.
@@ -126,6 +142,37 @@ class CollectionStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The owner's own Numista API key, if one is saved.
+  String? get numistaKey {
+    final k = _storage.setting('numistaKey');
+    return k == null || k.isEmpty ? null : k;
+  }
+
+  Future<void> setNumistaKey(String? key) async {
+    await _storage.setSetting('numistaKey', key?.trim());
+    notifyListeners();
+  }
+
+  /// The fields the owner chose to show in the public gallery; all of them
+  /// until a choice is saved.
+  Set<PublicField> get publicFields {
+    final raw = _storage.setting('publicFields');
+    if (raw == null) return PublicField.values.toSet();
+    final names = raw.split(',');
+    return PublicField.values.where((f) => names.contains(f.name)).toSet();
+  }
+
+  Future<void> setPublicFields(Set<PublicField> fields) async {
+    await _storage.setSetting(
+      'publicFields',
+      [
+        for (final f in PublicField.values)
+          if (fields.contains(f)) f.name,
+      ].join(','),
+    );
+    notifyListeners();
+  }
+
   Future<void> save(Entry entry, {Uint8List? photo}) async {
     if (photo != null) await _storage.putPhoto(entry.id, photo);
     await _storage.putEntry(entry.id, jsonEncode(entry.toJson()));
@@ -142,23 +189,28 @@ class CollectionStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The whole collection as JSON, each entry with a small JPEG thumbnail, in
-  /// the shape the portfolio reads from `public/collection.json`.
-  String exportJson({int thumbWidth = 320}) {
+  /// A small JPEG of a piece's photo as a data URL, or null without a photo.
+  String? _thumb(String id, int width) {
+    final bytes = _storage.photo(id);
+    if (bytes == null) return null;
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    final small = decoded.width > width
+        ? img.copyResize(decoded, width: width)
+        : decoded;
+    return 'data:image/jpeg;base64,'
+        '${base64Encode(img.encodeJpg(small, quality: 78))}';
+  }
+
+  /// A full backup: every field, notes and Numista details included, each
+  /// entry with a small JPEG thumbnail. For moving to another device; never
+  /// for publishing. Keys are settings, not entries, so they are not in it.
+  String exportBackup({int thumbWidth = 320}) {
     final items = <Map<String, Object?>>[];
     for (final e in _entries) {
       final json = e.toJson();
-      final bytes = _storage.photo(e.id);
-      if (bytes != null) {
-        final decoded = img.decodeImage(bytes);
-        if (decoded != null) {
-          final small = decoded.width > thumbWidth
-              ? img.copyResize(decoded, width: thumbWidth)
-              : decoded;
-          json['thumb'] =
-              'data:image/jpeg;base64,${base64Encode(img.encodeJpg(small, quality: 78))}';
-        }
-      }
+      final thumb = _thumb(e.id, thumbWidth);
+      if (thumb != null) json['thumb'] = thumb;
       items.add(json);
     }
     return const JsonEncoder.withIndent('  ').convert({
@@ -167,7 +219,51 @@ class CollectionStore extends ChangeNotifier {
     });
   }
 
-  /// Adds the pieces from an exported `collection.json` that are not in the
+  /// The collection for the public gallery (the portfolio reads it from
+  /// `public/collection.json`): only the country, denomination, kind and the
+  /// [fields] the owner chose. Notes, keys and Claude's confidence are never
+  /// included, and neither are Numista's pictures, which belong to their
+  /// owners.
+  String exportPublic(Set<PublicField> fields, {int thumbWidth = 320}) {
+    final items = <Map<String, Object?>>[];
+    for (final e in _entries) {
+      final n = e.numista;
+      String? thumb;
+      if (fields.contains(PublicField.photo)) thumb = _thumb(e.id, thumbWidth);
+      final era = eraOf(e);
+      items.add({
+        'id': e.id,
+        'kind': e.kind,
+        'country': e.country,
+        'denomination': e.denomination,
+        if (fields.contains(PublicField.year)) ...{
+          'year': e.year.isEmpty && n != null ? n.years : e.year,
+          if (era != Era.unknown) 'era': era.label,
+        },
+        if (fields.contains(PublicField.currency)) 'currency': e.currency,
+        if (fields.contains(PublicField.material))
+          'material': e.material.isEmpty && n != null
+              ? n.composition
+              : e.material,
+        if (fields.contains(PublicField.description))
+          'description': e.description,
+        if (fields.contains(PublicField.numista) && n != null)
+          'numista': {
+            'id': n.id,
+            'title': n.title,
+            'url': n.url,
+            if (n.references.isNotEmpty) 'reference': n.references.first,
+          },
+        'thumb': ?thumb,
+      });
+    }
+    return const JsonEncoder.withIndent('  ').convert({
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'entries': items,
+    });
+  }
+
+  /// Adds the pieces from a backup (or a gallery export) that are not in the
   /// collection yet, with their thumbnails as photos. Returns how many were
   /// added; throws [FormatException] if the file is not an export.
   Future<int> importJson(String text) async {
@@ -221,6 +317,19 @@ class CollectionStore extends ChangeNotifier {
           ].any((f) => f.toLowerCase().contains(q)),
         )
         .toList();
+  }
+
+  /// How many pieces fall in each era, oldest era first; empty eras left out.
+  List<MapEntry<Era, int>> eraCounts() {
+    final counts = <Era, int>{};
+    for (final e in _entries) {
+      final era = eraOf(e);
+      counts[era] = (counts[era] ?? 0) + 1;
+    }
+    return [
+      for (final era in Era.values)
+        if (counts[era] != null) MapEntry(era, counts[era]!),
+    ];
   }
 
   /// How many pieces come from each country, most first.
