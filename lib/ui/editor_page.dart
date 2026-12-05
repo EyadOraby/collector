@@ -2,10 +2,13 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/era.dart';
 import '../data/identifier.dart';
+import '../data/numista.dart';
 import '../data/store.dart';
 import '../main.dart';
 import '../models/entry.dart';
+import 'numista_panel.dart';
 import 'pieces.dart';
 import 'theme.dart';
 
@@ -35,6 +38,11 @@ class _EditorPageState extends State<EditorPage> {
   );
   late final _notes = TextEditingController(text: widget.entry?.notes);
   late String _confidence = widget.entry?.confidence ?? '';
+  late NumistaDetails? _numista = widget.entry?.numista;
+
+  /// Bumped after each identification, so the Numista search starts afresh
+  /// with the new details.
+  int _numistaRound = 0;
 
   bool _busy = false;
   String? _message;
@@ -84,12 +92,28 @@ class _EditorPageState extends State<EditorPage> {
         _message = r.confidence == 'high'
             ? null
             : 'Identified with ${r.confidence} confidence. Check the details.';
+        _numistaRound++;
       });
     } on IdentifyException catch (e) {
       if (mounted) setState(() => _message = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Links the piece to a Numista entry and fills in any empty fields from it.
+  void _link(NumistaDetails n) {
+    setState(() {
+      _numista = n;
+      void fill(TextEditingController c, String value) {
+        if (c.text.trim().isEmpty && value.isNotEmpty) c.text = value;
+      }
+
+      fill(_country, n.issuer);
+      fill(_denomination, n.value);
+      fill(_year, n.years);
+      fill(_material, n.composition);
+    });
   }
 
   Future<void> _save() async {
@@ -113,6 +137,8 @@ class _EditorPageState extends State<EditorPage> {
       description: _description.text.trim(),
       notes: _notes.text.trim(),
       confidence: _confidence,
+      numista: _numista,
+      unlinkNumista: _numista == null,
     );
     await store.save(entry, photo: widget.photo);
     if (mounted) Navigator.of(context).pop();
@@ -206,6 +232,26 @@ class _EditorPageState extends State<EditorPage> {
                 ],
               ),
               _Field('What it shows', _description, lines: 3),
+              if (store.numistaKey != null && !_busy) ...[
+                if (_numista != null)
+                  NumistaCard(
+                    details: _numista!,
+                    onUnlink: () => setState(() => _numista = null),
+                  )
+                else
+                  NumistaSearch(
+                    key: ValueKey(_numistaRound),
+                    suggest: () => NumistaClient.queryFor(
+                      denomination: _denomination.text,
+                      country: _country.text,
+                    ),
+                    kind: _kind,
+                    year: yearOf(_year.text),
+                    autoSearch: _numistaRound > 0,
+                    onPicked: _link,
+                  ),
+                const SizedBox(height: 12),
+              ],
               _Field(
                 'My notes',
                 _notes,

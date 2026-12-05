@@ -1,3 +1,5 @@
+import '../data/numista.dart';
+
 /// One coin or banknote in the collection.
 class Entry {
   const Entry({
@@ -11,6 +13,7 @@ class Entry {
     this.description = '',
     this.notes = '',
     this.confidence = '',
+    this.numista,
     required this.addedAt,
   });
 
@@ -34,6 +37,9 @@ class Entry {
 
   /// `high`, `medium` or `low` when identified from a photo; empty when typed in.
   final String confidence;
+
+  /// The Numista catalogue entry this piece is linked to, if any.
+  final NumistaDetails? numista;
   final DateTime addedAt;
 
   String get title =>
@@ -49,6 +55,8 @@ class Entry {
     String? description,
     String? notes,
     String? confidence,
+    NumistaDetails? numista,
+    bool unlinkNumista = false,
   }) => Entry(
     id: id,
     kind: kind ?? this.kind,
@@ -60,6 +68,7 @@ class Entry {
     description: description ?? this.description,
     notes: notes ?? this.notes,
     confidence: confidence ?? this.confidence,
+    numista: unlinkNumista ? null : numista ?? this.numista,
     addedAt: addedAt,
   );
 
@@ -74,6 +83,7 @@ class Entry {
     'description': description,
     'notes': notes,
     'confidence': confidence,
+    if (numista != null) 'numista': numista!.toJson(),
     'addedAt': addedAt.toIso8601String(),
   };
 
@@ -88,6 +98,7 @@ class Entry {
     description: (json['description'] as String?) ?? '',
     notes: (json['notes'] as String?) ?? '',
     confidence: (json['confidence'] as String?) ?? '',
+    numista: NumistaDetails.fromJson(json['numista']),
     addedAt:
         DateTime.tryParse((json['addedAt'] as String?) ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0),
