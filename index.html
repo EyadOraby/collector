@@ -5,9 +5,10 @@
   <meta charset="UTF-8">
   <!--
     The browser itself keeps the app's promise: it may only talk to this site, to Anthropic and to
-    Numista, both of them with the visitor's own key.
+    Numista, both of them with the visitor's own key. A build that counts its visitors adds one
+    address, its own counter's (tool/counter.dart).
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data: https://api.anthropic.com https://api.numista.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data: https://api.anthropic.com https://api.numista.com https://portfolio-alpha-sepia-82.vercel.app/api/count; worker-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="An atlas of a coin and banknote collection: every piece on the map, by country and era. Kept on your own device, in English and Arabic.">
@@ -44,5 +45,6 @@
   </div>
   <noscript>Collector needs JavaScript. Collector يحتاج إلى JavaScript.</noscript>
   <script src="flutter_bootstrap.js" async></script>
+  <script src="counts.js" async data-site="collector" data-url="https://portfolio-alpha-sepia-82.vercel.app/api/count" data-at="https://eyadoraby.github.io/collector/"></script>
 </body>
 </html>
