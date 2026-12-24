@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/collector/">
+  <meta charset="UTF-8">
+  <!--
+    The browser itself keeps the app's promise: it may only talk to this site, to Anthropic and to
+    Numista, both of them with the visitor's own key.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data: https://api.anthropic.com https://api.numista.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An atlas of a coin and banknote collection: every piece on the map, by country and era. Kept on your own device, in English and Arabic.">
+  <meta name="theme-color" content="#0e3f33">
+
+  <!-- The right colours, language and direction before anything is drawn. -->
+  <script src="first.js"></script>
+  <link rel="stylesheet" href="first.css">
+
+  <!-- Fetched beside the app itself; it asks for these only once it runs. -->
+  <link rel="preload" as="fetch" crossorigin href="assets/FontManifest.json">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/atlas.json">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/fonts/LibreFranklin-400.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/fonts/LibreFranklin-600.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/fonts/IBMPlexSansArabic-400.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/fonts/IBMPlexSansArabic-700.ttf">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Collector">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+
+  <title>Collector</title>
+</head>
+<body>
+  <!-- Shown until the app draws its first picture. -->
+  <div id="opening" role="status">
+    <p>
+      <strong>Collector</strong>
+      <span lang="en">Opening the map…</span>
+      <span lang="ar">جارٍ فتح الخريطة…</span>
+    </p>
+  </div>
+  <noscript>Collector needs JavaScript. Collector يحتاج إلى JavaScript.</noscript>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

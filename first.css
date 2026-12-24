@@ -1,0 +1,37 @@
+/* The sea of lib/ui/theme.dart, so the map comes up out of its own colour. */
+html {
+  background: #0e3f33;
+  color: #ffffff;
+  color-scheme: light;
+}
+html[data-dark='true'] {
+  background: #0a2a22;
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+}
+#opening {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 14px/1.5 system-ui, sans-serif;
+  text-align: center;
+}
+#opening strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 600;
+}
+html:lang(ar) #opening span[lang='en'],
+html:lang(en) #opening span[lang='ar'] {
+  display: none;
+}
+
+/* The layer for screen readers is placed from the left. On a right-to-left page a box without a
+   `left` starts at the other side, and every button would be somewhere else than it looks. */
+flt-semantics-host,
+flt-semantics-host * {
+  left: 0;
+}
